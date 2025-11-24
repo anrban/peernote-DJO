@@ -1,0 +1,51 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PeerNotes</title>
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}?v=cat-1">
+</head>
+<body>
+  <nav class="nav fade-in">
+    <div class="nav-left">
+      <a href="{% url 'notes:list' %}" class="brand">PeerNotes</a>
+      {% if user.is_authenticated %}
+        <a href="{% url 'notes:create' %}" class="nav-link">New Note</a>
+        <a href="{% url 'notes:list' %}" class="nav-link">My Notes</a>
+        <a href="{% url 'notes:categories' %}" class="nav-link">Categories</a>
+        <a href="{% url 'notes:search' %}?q=" class="nav-link">Search</a>
+      {% endif %}
+    </div>
+    <div class="nav-right">
+      {% if user.is_authenticated %}
+        <span class="hello">Hi, {{ user.username }}</span>
+        <form method="post" action="{% url 'logout' %}" style="display:inline;">
+          {% csrf_token %}
+          <input type="hidden" name="next" value="{% url 'login' %}">
+          <button type="submit" class="btn btn-ghost">Logout</button>
+        </form>
+      {% else %}
+        <a href="{% url 'login' %}" class="btn btn-ghost">Login</a>
+        <a href="{% url 'signup' %}" class="btn">Sign up</a>
+      {% endif %}
+    </div>
+  </nav>
+
+  <main class="container slide-up">
+    {% if messages %}
+      <ul class="messages">
+        {% for m in messages %}
+          <li class="message {{ m.tags }}">{{ m }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <p>PeerNotes • Minimalist black & white</p>
+  </footer>
+</body>
+</html>

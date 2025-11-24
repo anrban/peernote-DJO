@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>My Notes</h1>
+
+<h2>Owned</h2>
+{% if owned_notes %}
+  {% for n in owned_notes %}
+  <div class="note-card">
+    <h3><a href="{% url 'notes:detail' n.pk %}">{{ n.title }}</a></h3>
+    <p class="tags">
+      {% for t in n.tags.all %}#{{ t.name }} {% endfor %}
+    </p>
+    <p class="tags">
+      <span>Categories:</span>
+      <span class="pills">
+        {% for c in n.categories.all %}
+          <a class="pill" href="{% url 'notes:category_notes' c.slug %}">{{ c.name }}</a>
+        {% empty %}
+          <em>None</em>
+        {% endfor %}
+      </span>
+    </p>
+    <small>Updated {{ n.updated_at|date:"Y-m-d H:i" }}</small>
+  </div>
+  {% endfor %}
+{% else %}
+  <p>No notes yet. <a href="{% url 'notes:create' %}">Create one</a>.</p>
+{% endif %}
+
+<h2>Shared with me</h2>
+{% if shared_notes %}
+  {% for n in shared_notes %}
+  <div class="note-card">
+    <h3><a href="{% url 'notes:detail' n.pk %}">{{ n.title }}</a></h3>
+    <p>Owner: {{ n.owner.username }}</p>
+    <p class="tags">
+      {% for t in n.tags.all %}#{{ t.name }} {% endfor %}
+    </p>
+    <p class="tags">
+      <span>Categories:</span>
+      <span class="pills">
+        {% for c in n.categories.all %}
+          <a class="pill" href="{% url 'notes:category_notes' c.slug %}">{{ c.name }}</a>
+        {% empty %}
+          <em>None</em>
+        {% endfor %}
+      </span>
+    </p>
+  </div>
+  {% endfor %}
+{% else %}
+  <p>No shared notes.</p>
+{% endif %}
+{% endblock %}

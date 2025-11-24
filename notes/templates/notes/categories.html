@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Categories</h1>
+
+<div class="card">
+  {% if categories %}
+    <div class="pills">
+      {% for c in categories %}
+        <a class="pill" href="{% url 'notes:category_notes' c.slug %}">
+          {{ c.name }} <span style="opacity:.7">({{ c.total }})</span>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p><em>No categories yet. Add some on your notes.</em></p>
+  {% endif %}
+</div>
+{% endblock %}

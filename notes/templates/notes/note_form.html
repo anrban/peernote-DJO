@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>{% if is_create %}New Note{% else %}Edit Note{% endif %}</h1>
+
+  <form id="noteForm" method="post" class="form">
+    {% csrf_token %}
+    {% if is_create %}
+      <input type="hidden" name="note_id" id="note_id" value="">
+    {% endif %}
+    {{ form.as_p }}
+    <button type="submit" class="btn">{% if is_create %}Create{% else %}Save{% endif %}</button>
+  </form>
+</div>
+
+{% if is_create %}
+<div class="card">
+  <h2>Attachments</h2>
+
+  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px">
+    <button id="filePickerBtn" class="btn">Choose files</button>
+    <span style="opacity:.8">or drag files into the area below</span>
+  </div>
+  <input id="filePicker" type="file" multiple style="display:none">
+
+  <div id="dropzone" class="dropzone" data-upload-url="">
+    Drag & drop files here to upload
+  </div>
+
+  <div id="uploadProgress"></div>
+
+  <script>
+    function getCookie(name) {
+      const value = `; ${document.cookie}`;
+      const parts = value.split(`; ${name}=`);
+      if (parts.length === 2) return parts.pop().split(';').shift();
+    }
+    function getCSRF() {
+      const el = document.querySelector('input[name="csrfmiddlewaretoken"]');
+      return el ? el.value : getCookie('csrftoken');
+    }
+    const csrftoken = getCSRF();
+
+    const noteForm = document.getElementById('noteForm');
+    const noteIdInput = document.getElementById('note_id');
+    const filePicker = document.getElementById('filePicker');
+    const filePickerBtn = document.getElementById('filePickerBtn');
+    const dz = document.getElementById('dropzone');
+    const progressWrap = document.getElementById('uploadProgress');
+
+    if (filePickerBtn && filePicker) {
+      filePickerBtn.addEventListener('click', () => filePicker.click());
+      filePicker.addEventListener('change', () => {
+        if (filePicker.files && filePicker.files.length) {
+          uploadFiles(filePicker.files);
+          filePicker.value = '';
+        }
+      });
+    }
+
+    function preventAll(e){ e.preventDefault(); e.stopPropagation(); }
+    if (dz) {
+      ['dragenter','dragover','dragleave','drop'].forEach(evt => dz.addEventListener(evt, preventAll, false));
+      dz.addEventListener('dragenter', () => dz.classList.add('hover'));
+      dz.addEventListener('dragover', () => dz.classList.add('hover'));
+      dz.addEventListener('dragleave', () => dz.classList.remove('hover'));
+      dz.addEventListener('drop', (e) => {
+        dz.classList.remove('hover');
+        const files = e.dataTransfer.files;
+        if (files && files.length) uploadFiles(files);
+      });
+    }
+
+    // Create/update a draft before uploading (always send FormData; simplest + CSRF safe)
+    async function ensureDraft() {
+      const fd = new FormData(noteForm);
+      if (!fd.get('title')) fd.set('title', 'Untitled');
+      if (!fd.get('tags_csv')) fd.set('tags_csv', '');
+
+      // If we already have a note_id, keep using it
+      if (noteIdInput && noteIdInput.value) fd.set('note_id', noteIdInput.value);
+
+      const res = await fetch("{% url 'notes:create_draft' %}", {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrftoken, 'X-Requested-With': 'XMLHttpRequest' },
+        body: fd
+      });
+      if (!res.ok) {
+        let msg = 'Could not create draft';
+        try { const j = await res.json(); if (j.errors) msg += ' (' + JSON.stringify(j.errors) + ')'; } catch(e){}
+        throw new Error(msg);
+      }
+      const data = await res.json();
+      if (!data.ok) throw new Error('Draft error');
+      if (noteIdInput) noteIdInput.value = data.note_id;
+      if (dz) dz.dataset.uploadUrl = data.upload_url;
+      return data;
+    }
+
+    async function uploadFiles(fileList) {
+      let uploadUrl = dz ? dz.dataset.uploadUrl : '';
+      if (!uploadUrl) {
+        const d = await ensureDraft();
+        uploadUrl = d.upload_url;
+      }
+      const files = Array.from(fileList);
+      let doneCount = 0;
+
+      files.forEach(file => {
+        const row = document.createElement('div');
+        row.className = 'progress-row';
+        row.innerHTML = `
+          <div class="progress-filename">${file.name}</div>
+          <div class="progress"><div class="progress-bar"></div></div>
+          <div class="progress-done" style="min-width:50px; text-align:right; opacity:.9">0%</div>
+        `;
+        const bar = row.querySelector('.progress-bar');
+        const pctText = row.querySelector('.progress-done');
+        progressWrap.appendChild(row);
+
+        const fd = new FormData();
+        fd.append('files', file);  // server accepts: files, file, files[]
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', uploadUrl, true);
+        xhr.setRequestHeader('X-CSRFToken', csrftoken);
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            const pct = Math.round((ev.loaded / ev.total) * 100);
+            bar.style.width = pct + '%';
+            pctText.textContent = pct + '%';
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            bar.style.width = '100%';
+            pctText.textContent = '✓';
+            doneCount += 1;
+          } else {
+            pctText.textContent = 'Error';
+            row.style.opacity = .7;
+          }
+        };
+        xhr.onerror = () => {
+          pctText.textContent = 'Error';
+          row.style.opacity = .7;
+        };
+
+        xhr.send(fd);
+      });
+    }
+  </script>
+</div>
+{% endif %}
+{% endblock %}

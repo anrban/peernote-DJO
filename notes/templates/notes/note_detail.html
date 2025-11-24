@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1 style="margin-bottom:8px">{{ note.title }}</h1>
+  {% if not public_readonly and user == note.owner %}
+    <p style="margin-top:0">
+      <a href="{% url 'notes:edit' note.pk %}" class="btn btn-ghost">Edit</a>
+      <a href="{% url 'notes:share' note.pk %}" class="btn btn-ghost">Share</a>
+      <a href="{% url 'notes:delete' note.pk %}" class="btn btn-ghost">Delete</a>
+    </p>
+  {% elif not public_readonly and can_edit %}
+    <p><a href="{% url 'notes:edit' note.pk %}" class="btn btn-ghost">Edit</a></p>
+  {% endif %}
+
+  <article class="slide-up">
+    <pre>{{ note.content }}</pre>
+  </article>
+
+  <p class="tags">
+    {% for t in note.tags.all %} #{{ t.name }} {% empty %} <em>No tags</em> {% endfor %}
+  </p>
+
+  <p class="tags">
+    <span>Categories:</span>
+    <span class="pills">
+      {% for c in note.categories.all %}
+        <a class="pill" href="{% url 'notes:category_notes' c.slug %}">{{ c.name }}</a>
+      {% empty %}
+        <em>None</em>
+      {% endfor %}
+    </span>
+  </p>
+
+  {% if note.versions.all %}
+    <details class="slide-up">
+      <summary>History ({{ note.versions.count }})</summary>
+      <ul>
+        {% for v in note.versions.all %}
+          <li>
+            <strong>{{ v.created_at|date:"Y-m-d H:i" }}</strong>
+            by {{ v.created_by|default:"System" }} — "{{ v.title }}"
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+
+  {% if public_url %}
+    <p>Public link: <a href="{{ public_url }}">{{ public_url }}</a></p>
+  {% endif %}
+</div>
+
+{# ... keep your Attachments and Comments sections here, unchanged ... #}
+{% endblock %}
+<div class="card">
+  <h1 style="margin-bottom:8px">{{ note.title }}</h1>
+  {% if not public_readonly and user == note.owner %}
+    <p style="margin-top:0">
+      <a href="{% url 'notes:edit' note.pk %}" class="btn btn-ghost">Edit</a>
+      <a href="{% url 'notes:share' note.pk %}" class="btn btn-ghost">Share</a>
+      <a href="{% url 'notes:delete' note.pk %}" class="btn btn-ghost">Delete</a>
+    </p>
+  {% elif not public_readonly and can_edit %}
+    <p><a href="{% url 'notes:edit' note.pk %}" class="btn btn-ghost">Edit</a></p>
+  {% endif %}
+
+  <article class="slide-up">
+    <pre>{{ note.content }}</pre>
+  </article>
+
+  <p class="tags">
+    {% for t in note.tags.all %} #{{ t.name }} {% empty %} <em>No tags</em> {% endfor %}
+  </p>
+
+  {% if note.versions.all %}
+    <details class="slide-up">
+      <summary>History ({{ note.versions.count }})</summary>
+      <ul>
+        {% for v in note.versions.all %}
+          <li>
+            <strong>{{ v.created_at|date:"Y-m-d H:i" }}</strong>
+            by {{ v.created_by|default:"System" }} — "{{ v.title }}"
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+
+  {% if public_url %}
+    <p>Public link: <a href="{{ public_url }}">{{ public_url }}</a></p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>Attachments</h2>
+  <ul class="attachments">
+    {% for a in note.attachments.all %}
+      <li class="slide-up" style="margin-bottom:14px;">
+        {% if public_readonly %}
+          {% url 'notes:public_attachment' public_token a.pk as att_url %}
+        {% else %}
+          {% url 'notes:download_attachment' note.pk a.pk as att_url %}
+        {% endif %}
+
+        {% if a.is_image %}
+          <div>
+            <a href="{{ att_url }}" target="_blank" title="{{ a.original_name }}">
+              <img src="{{ att_url }}" alt="{{ a.original_name }}">
+            </a>
+          </div>
+        {% else %}
+          <a href="{{ att_url }}" target="_blank">{{ a.original_name }}</a>
+        {% endif %}
+        <div>
+          <small>
+            {{ a.content_type|default:"application/octet-stream" }} •
+            {{ a.size|filesizeformat }}
+          </small>
+        </div>
+
+        {% if not public_readonly and can_edit %}
+          <form method="post" action="{% url 'notes:delete_attachment' note.pk a.pk %}" style="display:inline;">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-ghost">Delete</button>
+          </form>
+        {% endif %}
+      </li>
+    {% empty %}
+      <li><em>No attachments.</em></li>
+    {% endfor %}
+  </ul>
+
+  {% if not public_readonly and can_edit and attachment_form %}
+    <h3>Upload files</h3>
+
+    <!-- Nice primary upload button -->
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px">
+      <button id="filePickerBtn" class="btn">Choose files</button>
+      <span style="opacity:.8">or drag files into the area below</span>
+    </div>
+    <input id="filePicker" type="file" multiple style="display:none">
+
+    <!-- Drag & Drop area -->
+    <div id="dropzone"
+        class="dropzone"
+        data-upload-url="{% url 'notes:upload_attachments' note.pk %}">
+      Drag & drop files here to upload
+    </div>
+
+    <!-- Upload progress list -->
+    <div id="uploadProgress"></div>
+
+    <!-- Fallback traditional upload (kept for accessibility) -->
+    <form method="post" action="{% url 'notes:upload_attachments' note.pk %}" enctype="multipart/form-data" style="margin-top:8px">
+      {% csrf_token %}
+      {{ attachment_form.as_p }}
+      <button type="submit" class="btn btn-ghost">Upload</button>
+    </form>
+
+    <script>
+      function getCookie(name) {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop().split(';').shift();
+      }
+      const csrftoken = getCookie('csrftoken');
+
+      const dz = document.getElementById('dropzone');
+      const filePicker = document.getElementById('filePicker');
+      const filePickerBtn = document.getElementById('filePickerBtn');
+      const progressWrap = document.getElementById('uploadProgress');
+
+      if (filePickerBtn && filePicker) {
+        filePickerBtn.addEventListener('click', () => filePicker.click());
+        filePicker.addEventListener('change', () => {
+          if (filePicker.files && filePicker.files.length) {
+            uploadFiles(filePicker.files);
+            filePicker.value = '';
+          }
+        });
+      }
+
+      function preventAll(e) { e.preventDefault(); e.stopPropagation(); }
+
+      if (dz) {
+        const uploadUrl = dz.dataset.uploadUrl;
+        ['dragenter','dragover','dragleave','drop'].forEach(evt => dz.addEventListener(evt, preventAll, false));
+        dz.addEventListener('dragenter', () => dz.classList.add('hover'));
+        dz.addEventListener('dragover', () => dz.classList.add('hover'));
+        dz.addEventListener('dragleave', () => dz.classList.remove('hover'));
+        dz.addEventListener('drop', (e) => {
+          dz.classList.remove('hover');
+          const files = e.dataTransfer.files;
+          if (files && files.length) uploadFiles(files);
+        });
+
+        function uploadFiles(fileList) {
+          const files = Array.from(fileList);
+          let doneCount = 0;
+
+          files.forEach(file => {
+            const row = document.createElement('div');
+            row.className = 'progress-row';
+            row.innerHTML = `
+              <div class="progress-filename">${file.name}</div>
+              <div class="progress"><div class="progress-bar"></div></div>
+              <div class="progress-done" style="min-width:50px; text-align:right; opacity:.8">0%</div>
+            `;
+            const bar = row.querySelector('.progress-bar');
+            const pctText = row.querySelector('.progress-done');
+            progressWrap.appendChild(row);
+
+            const fd = new FormData();
+            fd.append('files', file);
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', dz.dataset.uploadUrl, true);
+            xhr.setRequestHeader('X-CSRFToken', csrftoken);
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+
+            xhr.upload.onprogress = (ev) => {
+              if (ev.lengthComputable) {
+                const pct = Math.round((ev.loaded / ev.total) * 100);
+                bar.style.width = pct + '%';
+                pctText.textContent = pct + '%';
+              }
+            };
+            xhr.onload = () => {
+              bar.style.width = '100%';
+              pctText.textContent = '✓';
+              doneCount += 1;
+              if (doneCount === files.length) {
+                setTimeout(() => window.location.reload(), 300);
+              }
+            };
+            xhr.onerror = () => {
+              pctText.textContent = 'Error';
+              row.style.opacity = .7;
+            };
+
+            xhr.send(fd);
+          });
+        }
+      }
+    </script>
+  {% endif %}
+</div>
+
+{% if not public_readonly %}
+<div class="card">
+  <h2>Comments</h2>
+  <ul>
+    {% for c in note.comments.all %}
+      <li class="slide-up"><strong>{{ c.author.username }}</strong> ({{ c.created_at|date:"Y-m-d H:i" }}): {{ c.content }}</li>
+    {% empty %}
+      <li><em>No comments yet.</em></li>
+    {% endfor %}
+  </ul>
+
+  <form method="post" action="{% url 'notes:add_comment' note.pk %}">
+    {% csrf_token %}
+    {{ comment_form.as_p }}
+    <button type="submit" class="btn">Add comment</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

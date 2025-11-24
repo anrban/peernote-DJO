@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Category: {{ category.name }}</h1>
+
+{% if notes %}
+  {% for n in notes %}
+  <div class="note-card">
+    <h3><a href="{% url 'notes:detail' n.pk %}">{{ n.title }}</a></h3>
+    <p class="tags">
+      {% for t in n.tags.all %}#{{ t.name }} {% endfor %}
+    </p>
+    <p class="tags">
+      <span>Categories:</span>
+      <span class="pills">
+        {% for c in n.categories.all %}
+          <a class="pill" href="{% url 'notes:category_notes' c.slug %}">{{ c.name }}</a>
+        {% endfor %}
+      </span>
+    </p>
+    <small>Updated {{ n.updated_at|date:"Y-m-d H:i" }}</small>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card"><em>No notes in this category yet.</em></div>
+{% endif %}
+{% endblock %}

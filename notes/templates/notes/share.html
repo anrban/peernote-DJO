@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Share: {{ note.title }}</h1>
+
+<h2>Collaborators</h2>
+<table>
+  <tr><th>User</th><th>Role</th><th>Actions</th></tr>
+  {% for c in collaborators %}
+    <tr>
+      <td>{{ c.user.username }}</td>
+      <td>{{ c.get_role_display }}</td>
+      <td>
+        <form method="post" action="{% url 'notes:remove_collaborator' note.pk c.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button type="submit">Remove</button>
+        </form>
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="3"><em>No collaborators yet.</em></td></tr>
+  {% endfor %}
+</table>
+
+<h3>Add collaborator</h3>
+<form method="post" action="{% url 'notes:add_collaborator' note.pk %}">
+  {% csrf_token %}
+  {{ invite_form.as_p }}
+  <button type="submit">Add/Update</button>
+</form>
+
+<h2>Public share link</h2>
+<p>Status: <strong>{{ note.is_public|yesno:"Enabled,Disabled" }}</strong></p>
+<p>Link: <code>{{ public_url }}</code></p>
+<form method="post" action="{% url 'notes:toggle_public' note.pk %}" style="display:inline">
+  {% csrf_token %}
+  <button type="submit">{% if note.is_public %}Disable public link{% else %}Enable public link{% endif %}</button>
+</form>
+<form method="post" action="{% url 'notes:rotate_token' note.pk %}" style="display:inline">
+  {% csrf_token %}
+  <button type="submit">Rotate token</button>
+</form>
+
+<p><a href="{% url 'notes:detail' note.pk %}">Back to note</a></p>
+{% endblock %}
